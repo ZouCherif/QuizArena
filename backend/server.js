@@ -1,333 +1,76 @@
-require("dotenv").config();
-const express = require("express");
-const app = express();
-const PORT = process.env.PORT || 3500;
-const { logger } = require("./middlewares/logger");
-const errorHandler = require("./middlewares/errorHandler");
-const cors = require("cors");
-const corsOptions = require("./config/corsOptions");
-const cookieParser = require("cookie-parser");
-const mongoose = require("mongoose");
-const connectDB = require("./config/dbConn");
-const socketIo = require("socket.io");
-const http = require("http");
-const Session = require("./models/Session");
-const PastSession = require("./models/PastSession");
-
-connectDB();
+require('dotenv').config();
+const express=require('express');
+const http=require('node:http');
+const {Server}=require('socket.io');
+const cors=require('cors');
+const cookieParser=require('cookie-parser');
+const mongoose=require('mongoose');
+const allowedOrigins=require('./config/allowedOrigins');
+const verifyJWT=require('./middlewares/verifyJWT');
+const {authenticate}=require('./services/auth');
+const rateLimit=require('./middlewares/rateLimit');
+const {logger}=require('./middlewares/logger');
+const Session=require('./models/Session');
+const User=require('./models/User');
+const app=express();
+app.disable('x-powered-by');
 app.use(logger);
-app.use(cors(corsOptions));
-app.use(express.json());
+app.use(cors({origin:(origin,cb)=>cb(null,!origin||allowedOrigins.includes(origin)),credentials:true}));
+app.use((req,res,next)=>{
+  res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store'});
+  if(!['GET','HEAD','OPTIONS'].includes(req.method)){
+    if(req.headers.origin&&!allowedOrigins.includes(req.headers.origin))return res.sendStatus(403);
+    if(req.headers['sec-fetch-site']==='cross-site')return res.sendStatus(403);
+    if(!req.is('application/json'))return res.status(415).json({message:'JSON required'});
+  }
+  next();
+});
+app.use(express.json({limit:'128kb'}));
 app.use(cookieParser());
-
-app.use("/register", require("./routes/auth/register"));
-app.use("/login", require("./routes/auth/login"));
-app.use("/logout", require("./routes/auth/logout"));
-app.use("/questions", require("./routes/questions/questions"));
-app.use("/join", require("./routes/sessions/sessions"));
-app.use("/history", require("./routes/sessions/sessions"));
-app.use("/ranking", require("./routes/ranking/rank"));
-
-app.all("*", (req, res) => {
-  res.status(404);
-  res.json({ message: "404 Not Found" });
+app.use(rateLimit({max:300,windowMs:60000}));
+app.use('/register',rateLimit({max:30,windowMs:600000}),require('./routes/auth/register'));
+app.use('/login',rateLimit({max:40,windowMs:600000}),require('./routes/auth/login'));
+app.use('/logout',require('./routes/auth/logout'));
+app.use('/questions',verifyJWT,require('./routes/questions/questions'));
+app.use('/join',verifyJWT,require('./routes/sessions/sessions'));
+app.use('/history',verifyJWT,require('./routes/sessions/sessions'));
+app.use('/ranking',require('./routes/ranking/rank'));
+app.use((req,res)=>res.status(404).json({message:'Not found'}));
+app.use(require('./middlewares/errorHandler'));
+const server=http.createServer(app);
+const io=new Server(server,{cors:{origin:allowedOrigins,credentials:true},maxHttpBufferSize:16384,allowRequest:(req,cb)=>cb(null,(!req.headers.origin && req.headers['sec-fetch-site']!=='cross-site') || allowedOrigins.includes(req.headers.origin))});
+// Use the same cookie parser as Express to avoid accepting client-supplied identity.
+io.engine.use(cookieParser());
+io.use(async(socket,next)=>{
+  try{
+    const user=await authenticate(socket.request.cookies?.access_token);
+    if(!user)return next(new Error('Authentication required'));
+    socket.data.userId=String(user._id);socket.data.username=user.username;socket.data.tokenVersion=user.tokenVersion||0;next();
+  }catch{next(new Error('Authentication required'));}
 });
-
-app.use(errorHandler);
-
-const server = http.createServer(app);
-const io = socketIo(server, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"],
-  },
+io.on('connection', socket => {
+  const stillAuthorized=async()=>{
+    const user=await User.findById(socket.data.userId).select('+tokenVersion');
+    return !!user && (user.tokenVersion||0)===socket.data.tokenVersion;
+  };
+  let packets=0, windowStart=Date.now();
+  socket.use(async(packet,next)=>{
+    if(Date.now()-windowStart>=1000){windowStart=Date.now();packets=0;}
+    if(++packets>30){socket.disconnect(true);return next(new Error('Rate limit exceeded'));}
+    try{if(await stillAuthorized())return next();}catch{};
+    socket.disconnect(true);
+    next(new Error('Authentication required'));
+  });
+  const interval=setInterval(async()=>{try{if(await stillAuthorized())return;}catch{};socket.disconnect(true);},15000);
+  socket.once('disconnect',()=>clearInterval(interval));
 });
-
-const activeSessions = {};
-
-const sendQuestion = (sessionId) => {
-  activeSessions[sessionId].currentQuestion++;
-  activeSessions[sessionId].timeout = false;
-  const session = activeSessions[sessionId];
-  if (!session) return;
-  if (session.questions && session.currentQuestion < session.questions.length) {
-    const questionToSend = session.questions[session.currentQuestion];
-    io.to(sessionId).emit("question", questionToSend);
-  } else {
-    io.to(sessionId).emit("finish");
-  }
-};
-
-function verifyAnswers(playerIndex, answer, timeTaken, sessionId) {
-  if (
-    answer ===
-    activeSessions[sessionId].questions[
-      activeSessions[sessionId].currentQuestion
-    ].correct_answer
-  ) {
-    activeSessions[sessionId].players[playerIndex].answers.push({
-      answer,
-      timeTaken,
-      correct: true,
-    });
-    const maxTime = 20000;
-    const baseScore = 100;
-    const normalizedTime = Math.min(timeTaken, maxTime) / maxTime;
-
-    let score = Math.round(baseScore * (1 - normalizedTime));
-    activeSessions[sessionId].players[playerIndex].score += score;
-  } else {
-    activeSessions[sessionId].players[playerIndex].answers.push({
-      answer,
-      timeTaken,
-      correct: false,
-    });
-  }
+require('./services/game')(io);
+async function start(){
+  if(!process.env.DATABASE_URI||!process.env.ACCESS_TOKEN_SECRET||process.env.ACCESS_TOKEN_SECRET.length<32||process.env.ACCESS_TOKEN_SECRET.startsWith('replace-with'))throw new Error('DATABASE_URI and a strong ACCESS_TOKEN_SECRET are required');
+  await mongoose.connect(process.env.DATABASE_URI);
+  // This deployment supports a single game-server process. Old live rooms are not recoverable after restart.
+  await Session.updateMany({status:'live'},{$set:{status:'abandoned'}});
+  server.listen(process.env.PORT||3500,()=>console.log('QuizArena listening'));
 }
-
-io.on("connection", (socket) => {
-  console.log("a user connected");
-
-  socket.on("create session", async ({ sessionId, username }) => {
-    try {
-      const session = await Session.findById(sessionId).populate("questions");
-      if (!session) {
-        socket.emit("invalid session", "Invalid session ID");
-        return;
-      }
-      activeSessions[sessionId] = {
-        creator: socket.id,
-        creatorUsername: username,
-        id: sessionId,
-        players: [],
-        nbP: session.nbP,
-        currentQuestion: -1,
-        liveAnswered: 0,
-        timeout: false,
-        started: false,
-      };
-      io.emit("session created", activeSessions[sessionId]);
-      activeSessions[sessionId].questions = session.questions;
-      socket.join(sessionId);
-    } catch {
-      socket.emit("errorEvent", { message: "An error occurred" });
-    }
-  });
-
-  socket.on("join session", ({ sessionId, playerName }) => {
-    if (!activeSessions[sessionId]) {
-      socket.emit("invalid session", "Invalid session ID");
-      return;
-    }
-
-    if (activeSessions[sessionId].started) {
-      socket.emit("invalid session", "Sorry! you can not access this session");
-    }
-
-    activeSessions[sessionId].players.push({
-      id: socket.id,
-      name: playerName,
-      score: 0,
-      answers: [],
-    });
-    socket.join(sessionId);
-
-    io.to(sessionId).emit("player joined", {
-      players: activeSessions[sessionId].players,
-    });
-  });
-
-  socket.on("start quiz", ({ sessionId }) => {
-    if (!activeSessions[sessionId]) {
-      socket.emit("invalid session", "Invalid session ID");
-      return;
-    }
-    activeSessions[sessionId].started = true;
-    io.to(sessionId).emit("quiz started");
-    setTimeout(() => sendQuestion(sessionId), 100);
-    activeSessions[sessionId].startTime = Date.now();
-    activeSessions[sessionId].timerId = setTimeout(() => {
-      if (!activeSessions[sessionId].timeout) {
-        activeSessions[sessionId].timeout = true;
-        io.to(sessionId).emit("stop");
-      }
-    }, 20000);
-  });
-
-  socket.on("next question", ({ sessionId }) => {
-    sendQuestion(sessionId);
-    activeSessions[sessionId].liveAnswered = 0;
-    activeSessions[sessionId].startTime = Date.now();
-    activeSessions[sessionId].timerId = setTimeout(() => {
-      if (!activeSessions[sessionId].timeout) {
-        activeSessions[sessionId].timeout = true;
-        io.to(sessionId).emit("stop");
-      }
-    }, 20000);
-  });
-
-  socket.on("submit answer", ({ sessionId, answer }) => {
-    const endTime = Date.now();
-
-    const playerIndex = activeSessions[sessionId].players.findIndex(
-      (player) => player.id === socket.id
-    );
-    if (playerIndex < 0) {
-      console.log("player not found");
-      return;
-    }
-
-    if (
-      activeSessions[sessionId].players[playerIndex].answers.length ===
-      activeSessions[sessionId].currentQuestion + 1
-    )
-      return;
-
-    const timeTaken = endTime - activeSessions[sessionId].startTime;
-    verifyAnswers(playerIndex, answer, timeTaken, sessionId);
-
-    activeSessions[sessionId].liveAnswered++;
-    if (
-      activeSessions[sessionId].liveAnswered ===
-        activeSessions[sessionId].players.length &&
-      !activeSessions[sessionId].timeout
-    ) {
-      activeSessions[sessionId].timeout = true;
-      clearTimeout(activeSessions[sessionId].timerId);
-      io.to(sessionId).emit("stop");
-    }
-
-    const creator = activeSessions[sessionId].creator;
-    if (!creator) {
-      console.log("No creator");
-      return;
-    }
-
-    io.to(creator).emit("answered", {
-      playerName: activeSessions[sessionId].players[playerIndex].name,
-      id: activeSessions[sessionId].players[playerIndex].id,
-    });
-  });
-
-  socket.on("send results", ({ sessionId }) => {
-    const players = activeSessions[sessionId].players;
-    const currentQuestionIndex = activeSessions[sessionId].currentQuestion;
-    const totalPlayers = players.length;
-    for (const player of players) {
-      if (player.answers[currentQuestionIndex]) {
-        io.to(player.id).emit("result", {
-          correct: player.answers[currentQuestionIndex].correct,
-        });
-      }
-    }
-
-    const answers = [
-      {
-        option:
-          activeSessions[sessionId].questions[currentQuestionIndex].options[0],
-        percentage: 0,
-      },
-      {
-        option:
-          activeSessions[sessionId].questions[currentQuestionIndex].options[1],
-        percentage: 0,
-      },
-      {
-        option:
-          activeSessions[sessionId].questions[currentQuestionIndex].options[2],
-        percentage: 0,
-      },
-      {
-        option:
-          activeSessions[sessionId].questions[currentQuestionIndex].options[3],
-        percentage: 0,
-      },
-    ];
-    players.forEach((player) => {
-      const answer = player.answers[currentQuestionIndex].answer;
-      switch (answer) {
-        case answers[0].option:
-          answers[0].percentage++;
-          break;
-        case answers[1].option:
-          answers[1].percentage++;
-          break;
-        case answers[2].option:
-          answers[2].percentage++;
-          break;
-        case answers[3].option:
-          answers[3].percentage++;
-          break;
-        default:
-          break;
-      }
-    });
-
-    const result = answers.map((option) => {
-      return {
-        option: option.option,
-        percentage: (option.percentage * 100) / totalPlayers,
-      };
-    });
-
-    const ranking = players.map((player) => {
-      return {
-        name: player.name,
-        id: player.id,
-        score: player.score,
-      };
-    });
-
-    ranking.sort((a, b) => b.score - a.score);
-
-    io.to(activeSessions[sessionId].creator).emit("results", {
-      result,
-      ranking,
-    });
-  });
-
-  socket.on("storeIT", async ({ sessionId }) => {
-    try {
-      activeSessions[sessionId].players.sort((a, b) => b.score - a.score);
-      const sessionResults = {
-        sessionId,
-        creator: activeSessions[sessionId].creatorUsername,
-        players: activeSessions[sessionId].players,
-        questions: activeSessions[sessionId].questions,
-      };
-      const session = await PastSession.create(sessionResults);
-      await session.save();
-    } catch (e) {
-      console.log(e);
-    }
-  });
-
-  socket.on("disconnect", () => {
-    console.log("A user disconnected");
-
-    for (const sessionId in activeSessions) {
-      const session = activeSessions[sessionId];
-      const { players } = session;
-
-      const disconnectedPlayerIndex = players.findIndex(
-        (player) => player.id === socket.id
-      );
-      if (disconnectedPlayerIndex !== -1) {
-        const disconnectedPlayer = players[disconnectedPlayerIndex];
-
-        players.splice(disconnectedPlayerIndex, 1);
-        activeSessions[sessionId].players = players;
-        socket
-          .to(sessionId)
-          .emit("player left", { players: activeSessions[sessionId].players });
-
-        console.log(`${disconnectedPlayer.name} left session ${sessionId}`);
-      }
-    }
-  });
-});
-
-mongoose.connection.once("open", () => {
-  console.log("Connected to MongoDB");
-  server.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-});
+if(require.main===module)start().catch(e=>{console.error('Startup failed:',e.name);process.exit(1);});
+module.exports={app,server,io};

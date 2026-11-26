@@ -1,21 +1,10 @@
-import { useGoogleLogin } from "@react-oauth/google";
-import { FcGoogle } from "react-icons/fc";
-
-function GoogleOauth() {
-  const googleLogin = useGoogleLogin({
-    onSuccess: async (codeResponse) => {},
-    flow: "auth-code",
-  });
-
-  return (
-    <button
-      onClick={() => googleLogin()}
-      className="flex xs:text-base text-sm items-center bg-transparent p-2 rounded-lg shadow-md mx-auto border-[1px] border-white text-white hover:bg-gray-400 hover:border-gray-400 hover:text-black"
-    >
-      <FcGoogle size={20} className="mr-2 " />
-      Login with Google account
-    </button>
-  );
+import {useState} from 'react';
+import {useGoogleLogin} from '@react-oauth/google';
+import {FcGoogle} from 'react-icons/fc';
+import {useAuth} from '../context/AuthContext';
+function EnabledGoogle({onSuccess}){
+  const {loginGoogle}=useAuth();const [error,setError]=useState('');
+  const login=useGoogleLogin({flow:'auth-code',onSuccess:async({code})=>{try{await loginGoogle(code);onSuccess?.();}catch(e){setError(e.response?.data?.message||'Connexion Google impossible');}},onError:()=>setError('Connexion Google impossible')});
+  return <div><button type="button" onClick={()=>login()} className="flex gap-2 mx-auto border p-2 rounded"><FcGoogle/>Connexion Google</button>{error&&<p role="alert">{error}</p>}</div>;
 }
-
-export default GoogleOauth;
+export default function GoogleOauth(props){return process.env.REACT_APP_GOOGLE_CLIENT_ID?<EnabledGoogle {...props}/>:null;}

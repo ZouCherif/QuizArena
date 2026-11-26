@@ -1,9 +1,7 @@
-const express = require("express");
-const router = express.Router();
-const quizcontroller = require("../../controllers/quizController");
-
-router.post("/", quizcontroller.getQuestions);
-router.post("/single", quizcontroller.getQuestion);
-router.post("/save", quizcontroller.setQuizQuestions);
-
-module.exports = router;
+const router=require('express').Router();
+const quiz=require('../../controllers/quizController');
+router.post('/',quiz.getQuestions);
+router.post('/single',quiz.getQuestion);
+router.post('/save',quiz.setQuizQuestions);
+router.post('/manual',quiz.createManual);
+module.exports=router;

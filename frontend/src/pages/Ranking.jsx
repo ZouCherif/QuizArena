@@ -1,5 +1,3 @@
-function Ranking() {
-  return <div></div>;
-}
-
-export default Ranking;
+import {useState,useEffect} from 'react';
+import {getUsersRank} from '../utils/api';
+export default function Ranking(){const [rows,setRows]=useState(null),[error,setError]=useState('');useEffect(()=>{let alive=true;getUsersRank().then(r=>{if(alive)setRows(r);}).catch(()=>{if(alive)setError('Classement indisponible');});return()=>{alive=false;};},[]);return <div className="max-w-2xl mx-auto p-6"><h1 className="text-3xl mb-4">Classement global</h1>{error&&<p role="alert">{error}</p>}{!rows&&!error&&<p>Chargement…</p>}{rows?.length===0&&<p>Aucune partie terminée.</p>}{rows?.map((row,i)=><div className="flex justify-between border-b p-3" key={row.username}><span>{i+1}. {row.username}</span><span>{row.score}</span></div>)}</div>;}

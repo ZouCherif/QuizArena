@@ -2,7 +2,7 @@ import { useState } from "react";
 import { sendCode } from "../../utils/api";
 import GoogleOauth from "../GoogleOauth";
 
-function Email({ setEmail, next }) {
+function Email({ setEmail, next, onClose }) {
   const [mail, setMail] = useState("");
   const [error, setError] = useState("");
   const [submitDiabled, setSubmitDiabled] = useState(false);
@@ -31,7 +31,7 @@ function Email({ setEmail, next }) {
       next();
     } catch (e) {
       setSubmitDiabled(false);
-      setError(e.response.data.message);
+      setError(e.response?.data?.message || "Envoi impossible");
     }
   };
   return (
@@ -71,7 +71,7 @@ function Email({ setEmail, next }) {
         <p className="mb-5 text-center text-base xs:text-xl">
           S'inscrire avec Google
         </p>
-        <GoogleOauth />
+        <GoogleOauth onSuccess={onClose} />
       </div>
     </>
   );

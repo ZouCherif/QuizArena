@@ -1,17 +1,6 @@
-const { logEvents } = require("./logger");
-
-const errorHandler = (err, req, res, next) => {
-  logEvents(
-    `${err.name}\t${err.message}\t${req.method}\t${req.url}\t${err.headers.origin}`,
-    "errLog.log"
-  );
-  console.log(err.stack);
-
-  const status = res.statusCode ? res.statusCode : 500;
-  res.status(status);
-  res.json({ message: err.message });
-
-  next();
+module.exports = (err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  console.error(err.name || 'Error', req.method);
+  const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({ message: status < 500 ? 'Invalid request' : 'Internal server error' });
 };
-
-module.exports = errorHandler;

@@ -12,6 +12,8 @@ function CreateQuiz() {
     lvl: ["Moyen"],
   });
   const [auto, setAuto] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
   const handleInputChange = (e) => {
@@ -43,6 +45,12 @@ function CreateQuiz() {
   ];
 
   const handleOnSubmit = async () => {
+    if (busy) return;
+    setError("");
+    if (!data.name.trim() || !Number.isInteger(Number(data.nbP)) || Number(data.nbP) < 1 || Number(data.nbP) > 100) {setError("Nom et nombre de joueurs (1–100) requis."); return;}
+    if (!auto) {navigate("/addQuestions", {state: {config: data}}); return;}
+    if (!data.categories.length || !data.lvl.length || !Number.isInteger(Number(data.nbQ)) || Number(data.nbQ) < 1 || Number(data.nbQ) > 100) {setError("Choisissez les catégories, niveaux et un nombre de questions de 1 à 100."); return;}
+    setBusy(true);
     try {
       const response = await getQuestions(data);
       console.log(response);
@@ -50,8 +58,8 @@ function CreateQuiz() {
         state: { data: response.questions },
       });
     } catch (e) {
-      console.log(e);
-    }
+      setError(e.response?.data?.message || "Création impossible");
+    } finally {setBusy(false);}
   };
   return (
     <div className="bg-[#1A1A2F] fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-lg z-20 sm:w-[700px] w-screen sm:h-5/6 h-screen overflow-auto px-10 py-4 select-none">
@@ -236,7 +244,8 @@ function CreateQuiz() {
           </div>
         </div>
       </div>
-      <button
+      {error && <p role="alert" className="text-red-400">{error}</p>}
+      <button disabled={busy}
         className="rounded-lg bg-[#6541F5] py-2 px-4 hover:bg-[#886df3] duration-300 block ml-auto"
         type="submit"
         onClick={handleOnSubmit}

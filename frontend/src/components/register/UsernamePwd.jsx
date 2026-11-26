@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 import { useAuth } from "../../context/AuthContext";
 
-function UsernamePwd({ email, onClose }) {
+function UsernamePwd({ email, verificationToken, onClose }) {
   const { registerUser } = useAuth();
   const [data, setData] = useState({
     password: "",
@@ -57,11 +57,11 @@ function UsernamePwd({ email, onClose }) {
     }
     setPwdMatch(true);
     try {
-      await registerUser({ ...data, email });
+      await registerUser({ ...data, email, verificationToken });
       onClose();
     } catch (err) {
       setSubmitDiabled(false);
-      setError(err.response.data.message);
+      setError(err.response?.data?.message || "Inscription impossible");
     }
   };
   return (
@@ -92,7 +92,7 @@ function UsernamePwd({ email, onClose }) {
         required
       >
         {countries.map((country) => (
-          <option className="bg-[#1A1A2F]">{country}</option>
+          <option key={country} className="bg-[#1A1A2F]">{country}</option>
         ))}
       </select>
       <label htmlFor="password" className="text-sm">

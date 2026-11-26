@@ -1,30 +1,15 @@
-const { format } = require("date-fns");
-const { v4: uuid } = require("uuid");
-const fs = require("fs");
-const fsPromises = require("fs").promises;
-const path = require("path");
-
-const logEvents = async (message, logFileName) => {
-  const dateTime = format(new Date(), "yyyyMMdd\tHH:mm:ss");
-  const logItem = `${dateTime}\t${uuid()}\t${message}\n`;
-
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+async function logEvents(message, file) {
   try {
-    if (!fs.existsSync(path.join(__dirname, "..", "logs"))) {
-      await fsPromises.mkdir(path.join(__dirname, "..", "logs"));
-    }
-    await fsPromises.appendFile(
-      path.join(__dirname, "..", "logs", logFileName),
-      logItem
-    );
-  } catch (err) {
-    console.log(err);
-  }
-};
-
-const logger = (req, res, next) => {
-  logEvents(`${req.method}\t${req.url}\t${req.headers.origin}`, "reqLog.log");
-  console.log(`${req.method} ${req.path}`);
+    const dir = path.join(__dirname, '..', 'logs');
+    await fs.mkdir(dir, { recursive: true });
+    await fs.appendFile(path.join(dir, file), `${new Date().toISOString()}\t${randomUUID()}\t${String(message).replace(/[\r\n]/g, ' ')}\n`);
+  } catch { console.error('Unable to write application log'); }
+}
+function logger(req, res, next) {
+  res.on('finish', () => { void logEvents(`${req.method} ${res.statusCode}`, 'reqLog.log'); });
   next();
-};
-
-module.exports = { logEvents, logger };
+}
+module.exports = { logger, logEvents };

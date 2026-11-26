@@ -1,18 +1,8 @@
-import { useState, useEffect } from "react";
-import PlayersLobby from "./PlayersLobby";
-import QuestionsShow from "./QuestionsShow";
-function Show({ socket, id }) {
-  const [start, setStart] = useState(false);
-  useEffect(() => {
-    socket.on("quiz started", () => {
-      setStart(true);
-    });
-  }, [socket]);
-  return !start ? (
-    <PlayersLobby socket={socket} />
-  ) : (
-    <QuestionsShow socket={socket} id={id} />
-  );
+import {useState,useEffect} from 'react';
+import PlayersLobby from './PlayersLobby';
+import QuestionsShow from './QuestionsShow';
+export default function Show({socket,id}){
+  const [start,setStart]=useState(false);
+  useEffect(()=>{const handler=()=>setStart(true);socket.on('quiz started',handler);return()=>socket.off('quiz started',handler);},[socket]);
+  return <><div className={start?'hidden':''}><PlayersLobby socket={socket}/></div><div className={start?'':'hidden'}><QuestionsShow socket={socket} id={id}/></div></>;
 }
-
-export default Show;

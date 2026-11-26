@@ -1,61 +1,9 @@
-import { useState, useEffect, useRef } from "react";
-import QuestionStats from "./QuestionStats";
-import NextQuestionButton from "./NextQuestionButton";
-
-function Statistics({ socket, id }) {
-  const [questionTime, setQuestionTime] = useState(20);
-  const [timeColor, setTimeColor] = useState("white");
-  const intervalRef = useRef(null);
-
-  useEffect(() => {
-    socket.on("question", (question) => {
-      setQuestionTime(20);
-      setTimeColor("white");
-      intervalRef.current = setInterval(() => {
-        setQuestionTime((prevTimer) => {
-          if (prevTimer === 5) {
-            setTimeColor("red");
-          }
-          return prevTimer - 1;
-        });
-      }, 1000);
-    });
-
-    socket.on("stop", () => {
-      clearInterval(intervalRef.current);
-      setTimeout(() => {
-        socket.emit("send results", { sessionId: id });
-      }, 3000);
-    });
-
-    return () => clearInterval(intervalRef.current);
-  }, [socket, id]);
-
-  useEffect(() => {
-    if (questionTime <= 0) {
-      clearInterval(intervalRef.current);
-      setQuestionTime(0);
-    }
-  }, [questionTime]);
-
-  return (
-    <div>
-      <div className="bg-[#1A1A2F] mb-8">
-        <nav className="flex justify-around py-4 items-center max-w-[1200px] mx-auto">
-          <p
-            className={`text-6xl text-center w-8 ${
-              timeColor === "red" ? "text-red-700 animate-pulse" : ""
-            } font-semibold`}
-          >
-            {questionTime}
-            <span className="text-2xl">s</span>
-          </p>
-          <NextQuestionButton socket={socket} id={id} />
-        </nav>
-      </div>
-      <QuestionStats socket={socket} id={id} />
-    </div>
-  );
+import {useState,useEffect} from 'react';
+import QuestionStats from './QuestionStats';
+import NextQuestionButton from './NextQuestionButton';
+export default function Statistics({socket,id}){
+  const [deadline,setDeadline]=useState(0),[remaining,setRemaining]=useState(20),[closed,setClosed]=useState(true);
+  useEffect(()=>{const q=v=>{setDeadline(v.deadline);setClosed(false);},stop=()=>setClosed(true);socket.on('question',q);socket.on('stop',stop);return()=>{socket.off('question',q);socket.off('stop',stop);};},[socket]);
+  useEffect(()=>{if(closed||!deadline)return;const tick=()=>setRemaining(Math.max(0,Math.ceil((deadline-Date.now())/1000)));tick();const t=setInterval(tick,200);return()=>clearInterval(t);},[closed,deadline]);
+  return <div><nav className="flex justify-around py-4 bg-[#1A1A2F]"> <p className="text-4xl">{closed?'—':remaining+' s'}</p><NextQuestionButton socket={socket} id={id}/></nav><QuestionStats socket={socket} id={id}/></div>;
 }
-
-export default Statistics;

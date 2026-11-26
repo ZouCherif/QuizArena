@@ -52,7 +52,7 @@ function SigninPopup({ onClose }) {
       if (err.code === "ERR_NETWORK") {
         setError(err.message);
       } else {
-        setError(err.response.data.message);
+        setError(err.response?.data?.message || "Connexion impossible");
       }
     }
   };
@@ -134,9 +134,7 @@ function SigninPopup({ onClose }) {
               Le mot de passe doit comporter 8 caracteres au minimum.
             </p>
           )}
-          <p className="text-sm text-[#6541F5] hover:underline cursor-pointer w-fit mb-3">
-            Mot de passe oublié?
-          </p>
+          <a href="/forgotPassword" className="block text-sm text-[#6541F5] hover:underline mb-3">Mot de passe oublié ?</a>
           {error && (
             <p className="text-red-500 text-xs text-center animate-shake">
               {error}
@@ -144,7 +142,7 @@ function SigninPopup({ onClose }) {
           )}
           <button
             className="rounded-lg bg-[#6541F5] w-44 h-12 hover:bg-[#886df3] duration-300 block text-xl mx-auto"
-            type="submit"
+            type="submit" disabled={loginDisabled}
           >
             {!loginDisabled ? (
               <span className="whitespace-nowrap">Se connecter</span>
@@ -161,7 +159,7 @@ function SigninPopup({ onClose }) {
         <p className="mb-2 text-center text-base xs:text-xl">
           Se connecter avec Google
         </p>
-        <GoogleOauth />
+        <GoogleOauth onSuccess={onClose} />
       </dir>
     </div>
   );

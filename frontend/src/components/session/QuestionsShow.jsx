@@ -1,107 +1,13 @@
-import { useState, useEffect, useRef } from "react";
-import BarTimer from "./BarTimer";
-import { useNavigate } from "react-router-dom";
-
-function QuestionsShow({ socket, id }) {
-  const [qst, setQst] = useState(
-    "lrem ipsum hello world this is my awesome quiz app give me your opinion?"
-  );
-  const [options, setOptions] = useState(["1st", "2nd", "3rd", "4th"]);
-  const [quizStopped, setQuizStopped] = useState(false);
-  const answerSubmitted = useRef(false);
-  const [correct, setCorrect] = useState(null);
-  const [resultSent, setresultSent] = useState(false);
-  const [timeout, setTimeout] = useState(false);
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    socket.on("question", (question) => {
-      setQst(question.question);
-      setOptions(question.options);
-      setQuizStopped(false);
-      answerSubmitted.current = false;
-      setCorrect(null);
-      setTimeout(false);
-      setresultSent(false);
-    });
-
-    socket.on("stop", () => {
-      if (!answerSubmitted.current) {
-        setQuizStopped(true);
-        setTimeout(true);
-        socket.emit("submit answer", { sessionId: id, answer: "" });
-        answerSubmitted.current = true;
-      }
-    });
-
-    socket.on("result", ({ correct }) => {
-      setCorrect(correct);
-      setresultSent(true);
-    });
-
-    socket.on("finish", () => {
-      navigate(`/session/${id}/results`);
-    });
-  }, [socket, id, navigate]);
-
-  const handleSubmitAnswer = (answer) => {
-    if (!answerSubmitted.current) {
-      setQuizStopped(true);
-      socket.emit("submit answer", { sessionId: id, answer });
-      answerSubmitted.current = true;
-    }
-  };
-  return (
-    <div className="max-w-[1100px] mx-auto flex flex-col items-center justify-center min-h-screen select-none">
-      <div>
-        <div className="mx-auto mb-20">
-          <h1 className="text-4xl text-center">{qst}</h1>
-        </div>
-        <ul className="grid grid-cols-4 gap-8 mx-auto mb-8">
-          {options.map((option) => {
-            return (
-              <li
-                key={option}
-                onClick={() => handleSubmitAnswer(option)}
-                className={`cursor-pointer text-center text-2xl p-2 bg-[#6541F5] border-4 border-transparent hover:border-white duration-300 hover:shadow-sm hover:shadow-black flex justify-center items-center ${
-                  quizStopped ? "pointer-events-none opacity-50" : ""
-                }`}
-                style={{ aspectRatio: "1/1" }}
-              >
-                {option}
-              </li>
-            );
-          })}
-        </ul>
-        <BarTimer alert={qst} />
-      </div>
-      {answerSubmitted.current && (
-        <div className="absolute h-screen w-screen z-10 bg-black bg-opacity-70 flex justify-center items-center">
-          <p
-            className={`text-8xl font-bold text-center bg-[#6541F5] w-full py-10`}
-          >
-            <span
-              className={`${
-                !resultSent
-                  ? "animate-pulse text-6xl"
-                  : correct
-                  ? "text-green-900"
-                  : " text-red-700 animate-shake"
-              }`}
-            >
-              {!resultSent
-                ? timeout
-                  ? "le temps est fini"
-                  : "attendant les autres joueurs..."
-                : correct
-                ? "Correct"
-                : "Incorrect"}
-            </span>
-          </p>
-        </div>
-      )}
-    </div>
-  );
+import {useState,useEffect} from 'react';
+import {useNavigate} from 'react-router-dom';
+export default function QuestionsShow({socket,id}){
+  const [question,setQuestion]=useState(null),[remaining,setRemaining]=useState(20),[status,setStatus]=useState('waiting');const navigate=useNavigate();
+  useEffect(()=>{
+    const onQuestion=q=>{setQuestion(q);setStatus('open');},stop=()=>setStatus(s=>s==='correct'||s==='incorrect'?s:'closed'),result=r=>setStatus(r.correct?'correct':'incorrect'),accepted=()=>setStatus('submitted'),finish=()=>navigate(`/session/${id}/results`);
+    const listeners={'question':onQuestion,'stop':stop,'result':result,'answer accepted':accepted,'finish':finish};Object.entries(listeners).forEach(([e,f])=>socket.on(e,f));return()=>Object.entries(listeners).forEach(([e,f])=>socket.off(e,f));
+  },[socket,id,navigate]);
+  useEffect(()=>{if(!question)return;const tick=()=>setRemaining(Math.max(0,Math.ceil((question.deadline-Date.now())/1000)));tick();const timer=setInterval(tick,200);return()=>clearInterval(timer);},[question]);
+  if(!question)return <p className="text-center">En attente de la question…</p>;
+  const submit=answer=>{if(status!=='open'||remaining===0)return;setStatus('submitted');socket.emit('submit answer',{sessionId:id,questionIndex:question.index,answer});};
+  return <div className="max-w-3xl mx-auto p-4"><h2 className="text-center text-xl mb-5">{question.question}</h2><p className="text-center">{remaining} s</p><div className="h-3 bg-gray-600 rounded"><div className="bg-[#6541F5] h-3 rounded" style={{width:`${remaining/20*100}%`}}/></div><div className="grid grid-cols-2 gap-4 mt-5">{question.options.map(option=><button key={option} disabled={status!=='open'||remaining===0} onClick={()=>submit(option)} className="bg-[#6541F5] p-5 rounded disabled:opacity-50">{option}</button>)}</div>{status!=='open'&&<p className="text-center mt-6 text-2xl">{{waiting:'En attente',submitted:'Réponse enregistrée',closed:'Temps écoulé',correct:'Correct !',incorrect:'Incorrect'}[status]}</p>}</div>;
 }
-
-export default QuestionsShow;

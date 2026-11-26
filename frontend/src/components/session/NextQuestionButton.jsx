@@ -1,33 +1,6 @@
-import { useEffect, useState } from "react";
-
-function NextQuestionButton({ socket, id }) {
-  const [disabled, setDisabled] = useState(true);
-  const sendQuestion = () => {
-    if (!disabled) {
-      socket.emit("next question", { sessionId: id });
-    }
-  };
-
-  useEffect(() => {
-    socket.on("question", () => {
-      setDisabled(true);
-    });
-
-    socket.on("stop", () => {
-      setDisabled(false);
-    });
-  });
-  return (
-    <button
-      className={`rounded-lg ${
-        disabled ? "bg-gray-500 pointer-events-none" : "bg-[#6541F5]"
-      } px-6 py-2 hover:bg-[#886df3] duration-300 text-base`}
-      onClick={sendQuestion}
-      disabled={disabled}
-    >
-      Suivant
-    </button>
-  );
+import {useEffect,useState} from 'react';
+export default function NextQuestionButton({socket,id}){
+  const [enabled,setEnabled]=useState(false);
+  useEffect(()=>{const q=()=>setEnabled(false),r=()=>setEnabled(true),err=()=>setEnabled(true);socket.on('question',q);socket.on('results',r);socket.on('errorEvent',err);return()=>{socket.off('question',q);socket.off('results',r);socket.off('errorEvent',err);};},[socket]);
+  return <button disabled={!enabled} className="bg-[#6541F5] disabled:opacity-50 rounded p-3" onClick={()=>{setEnabled(false);socket.emit('next question',{sessionId:id});}}>Suivant</button>;
 }
-
-export default NextQuestionButton;

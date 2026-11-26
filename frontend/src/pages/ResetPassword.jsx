@@ -1,0 +1,4 @@
+import {useState} from 'react';
+import {useParams,useNavigate} from 'react-router-dom';
+import {resetPassword} from '../utils/api';
+export default function ResetPassword(){const {token}=useParams(),navigate=useNavigate();const [password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);return <form className="mx-auto max-w-md p-5" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await resetPassword(token,password);navigate('/',{replace:true});}catch(e){setError(e.response?.data?.message||'Réinitialisation impossible');}finally{setBusy(false);}}}><h1 className="text-xl mb-3">Nouveau mot de passe</h1><input type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={password} onChange={e=>setPassword(e.target.value)} className="w-full p-2 text-black"/>{error&&<p role="alert">{error}</p>}<button disabled={busy} className="p-2 bg-[#6541F5] mt-3">Valider</button></form>;}

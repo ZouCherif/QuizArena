@@ -25,10 +25,8 @@ function QuestionsDisplay() {
       );
       const { difficulty, category, _id } = data[index];
 
-      const response = await getQuestion({ difficulty, category, id: _id });
-      const newData = [...data];
-      newData[index] = response.question;
-      setData(newData);
+      const response = await getQuestion({ difficulty, category, id: _id, excludedIds: data.map(q => q._id) });
+      setData(current => current.map((q, i) => i === index ? response.question : q));
       await sleep(1000);
     } catch (err) {
       console.error(err);
@@ -140,12 +138,10 @@ function QuestionsDisplay() {
           Retour
         </button>
         <div>
-          <button className="py-2 px-8 hover:bg-green-600 bg-green-700 rounded-lg duration-300 mr-4">
-            Sauvegarder
-          </button>
+          
           <button
             className="py-2 px-8 bg-[#6541F5] hover:bg-[#492bc3] rounded-lg duration-300"
-            onClick={OnValidate}
+            disabled={!data.length || loadingStates.some(Boolean)} onClick={OnValidate}
           >
             Valider
           </button>

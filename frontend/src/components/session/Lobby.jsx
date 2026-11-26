@@ -1,34 +1,5 @@
-import { Timer, DisplayPlayers, DisplaySessionCode, StartBtn } from "../lobby";
-import { MdContentCopy } from "react-icons/md";
-function Lobby({ socket, id }) {
-  return (
-    <>
-      <div className="bg-[#1A1A2F] mb-10">
-        <nav className="flex justify-around py-4 items-center max-w-[1200px] mx-auto">
-          <button className="rounded-lg bg-[#6541F5] px-6 py-2 hover:bg-[#886df3] duration-300 text-base">
-            Quitter
-          </button>
-          <Timer />
-          <StartBtn socket={socket} id={id} />
-        </nav>
-      </div>
-      <div className="max-w-[1200px] mx-auto p-2">
-        <div className="flex justify-around mb-4">
-          <div className="mr-4 flex flex-col bg-[#1A1A2F] p-4 rounded-lg">
-            <span className="select-none">Code Session:</span>
-            <div className="flex items-center">
-              <DisplaySessionCode id={id} />
-              <MdContentCopy
-                size={40}
-                className="hover:bg-gray-600 rounded-lg p-1 cursor-pointer duration-300"
-              />
-            </div>
-          </div>
-        </div>
-        <DisplayPlayers socket={socket} />
-      </div>
-    </>
-  );
-}
-
-export default Lobby;
+import {useEffect,useState} from 'react';
+import {useNavigate} from 'react-router-dom';
+import {DisplayPlayers,StartBtn} from '../lobby';
+import {getSessionCode} from '../../utils/api';
+export default function Lobby({socket,id}){const navigate=useNavigate();const [code,setCode]=useState(''),[copied,setCopied]=useState(false);useEffect(()=>{let alive=true;getSessionCode(id).then(r=>{if(alive)setCode(String(r.sessionCode));}).catch(()=>{});return()=>{alive=false;};},[id]);return <div className="max-w-5xl mx-auto p-4"><nav className="flex justify-between bg-[#1A1A2F] p-4"><button onClick={()=>navigate('/')} className="bg-gray-600 p-2 rounded">Quitter</button><StartBtn socket={socket} id={id}/></nav><div className="text-center p-5"><p>Code de session</p><p className="text-4xl font-semibold">{code||'—'}</p><button disabled={!code} className="p-2" onClick={async()=>{try{await navigator.clipboard.writeText(code);setCopied(true);}catch{setCopied(false);}}}>{copied?'Copié':'Copier'}</button></div><DisplayPlayers socket={socket}/></div>;}

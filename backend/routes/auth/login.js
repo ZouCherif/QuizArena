@@ -1,10 +1,10 @@
-const express = require("express");
-const router = express.Router();
-const authController = require("../../controllers/authController");
-
-router.post("/", authController.login);
-router.post("/googleOAuth", authController.handleGoogleAuth);
-router.post("/forgotPassword", authController.forgotPassword);
-router.post("/resetPassword/:token", authController.resetPassword);
-router.post("/refreshAccessToken",authController.handleRefreshToken);
+const router = require('express').Router();
+const auth = require('../../controllers/authController');
+const verifyJWT = require('../../middlewares/verifyJWT');
+router.post('/', auth.login);
+router.post('/googleOAuth', auth.handleGoogleAuth);
+router.post('/forgotPassword', auth.forgotPassword);
+router.post('/resetPassword/:token', auth.resetPassword);
+router.post('/refreshAccessToken', auth.handleRefreshToken);
+router.get('/me', verifyJWT, (req, res) => res.json({ user: { id: req.userId, username: req.username } }));
 module.exports = router;

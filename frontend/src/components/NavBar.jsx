@@ -86,7 +86,7 @@ function NavBar() {
               {show && (
                 <div className="border border-[#6541F5] absolute right-0 top-full p-2 bg-[#1A1A2F] rounded-lg">
                   <span className="h-2 w-2 absolute -top-[5px] right-2 border-l border-t border-[#6541F5] bg-[#1A1A2F] rotate-45"></span>
-                  <button className="hover:bg-[#6541F5] p-2 duration-300 rounded-lg whitespace-nowrap w-full mb-1">
+                  <button onClick={() => navigate("/history")} className="hover:bg-[#6541F5] p-2 duration-300 rounded-lg whitespace-nowrap w-full mb-1">
                     Historique
                   </button>
                   <hr />
