@@ -209,6 +209,10 @@ frontend/
 
 ## Security and verification
 
+[![Backend tests](https://github.com/ZouCherif/QuizArena/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/ZouCherif/QuizArena/actions/workflows/backend-tests.yml)
+
+GitHub Actions runs the existing Node.js 22 unit and simulated game tests on pull requests and pushes to main. This CI baseline does not cover browser/database integration or dependency auditing.
+
 - Passwords are bcrypt-hashed. Access tokens use signed JWTs and HttpOnly cookies; refresh tokens are random, hashed at rest and rotated.
 - Email verification uses cryptographic codes, expiry, attempt limits and one-time proofs. Password-reset tokens are hashed and expire.
 - Only the session owner can perform host actions. Players must be authenticated and provide the session code; answers are tied to the active round.
